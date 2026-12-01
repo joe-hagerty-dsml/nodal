@@ -6,8 +6,8 @@ the model see the future. This module exists so that cannot happen quietly.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Iterator
 
 import numpy as np
 

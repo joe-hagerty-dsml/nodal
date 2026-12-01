@@ -34,7 +34,10 @@ class SeasonalNaive:
         path = np.tile(base, reps)[:horizon]
         if n_scenarios == 1:
             return ScenarioSet.from_path(path, index, "USD/MWh", model="seasonal_naive")
-        resid = np.diff(self._history[-self.season * 2 :]) if len(self._history) > self.season else np.array([0.0])
+        if len(self._history) > self.season:
+            resid = np.diff(self._history[-self.season * 2 :])
+        else:
+            resid = np.array([0.0])
         rng = np.random.default_rng(0)
         draws = path[None, :] + rng.choice(resid, size=(n_scenarios, horizon))
         return ScenarioSet(draws, index, "USD/MWh", {"model": "seasonal_naive_bootstrap"})

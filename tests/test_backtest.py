@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from nodal.backtest import RollingOrigin
