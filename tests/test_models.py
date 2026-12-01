@@ -29,3 +29,15 @@ def test_evaluate_returns_scores():
     res = evaluate(prices, SeasonalNaive(), RollingOrigin(24, 168 * 2), index, n_scenarios=50)
     assert res["n_folds"] > 5
     assert res["crps"] > 0 and res["pinball_10"] > 0
+
+
+def test_parallel_evaluation_matches_serial():
+    """Folds are independent, so a pool must not change the scores."""
+    index, prices = load_prices("CAISO", "TH_SP15", "2026-01-01", "2026-04-01")
+    serial = evaluate(prices, SeasonalNaive(), RollingOrigin(24, 168 * 2), index, n_scenarios=30)
+    par = evaluate(
+        prices, SeasonalNaive(), RollingOrigin(24, 168 * 2), index, n_jobs=4, n_scenarios=30
+    )
+    assert serial["n_folds"] == par["n_folds"]
+    for key in ("crps", "pinball_10", "pinball_90"):
+        assert abs(serial[key] - par[key]) < 1e-9

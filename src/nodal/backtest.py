@@ -54,19 +54,43 @@ class RollingOrigin:
         return sum(1 for _ in self.split(n))
 
 
-def evaluate(y: np.ndarray, model, splitter: RollingOrigin, index: np.ndarray, **kw) -> dict:
-    """Run a model through every fold and return CRPS / pinball summaries."""
+def _score_fold(job) -> tuple[float, float, float]:
+    """Fit and score one fold. Module-level so a process pool can pickle it."""
     from filt.scoring import crps_ensemble, pinball_loss
 
+    y, index, fold, model, horizon, kw = job
+    model.fit(y[fold.train])
+    fc = model.predict(horizon, index[fold.test], **kw)
+    truth = y[fold.test]
+    return (
+        crps_ensemble(truth, fc.values),
+        pinball_loss(truth, fc.quantile(0.1), 0.1),
+        pinball_loss(truth, fc.quantile(0.9), 0.9),
+    )
+
+
+def evaluate(
+    y: np.ndarray, model, splitter: RollingOrigin, index: np.ndarray, n_jobs: int = 1, **kw
+) -> dict:
+    """Run a model through every fold and return CRPS / pinball summaries.
+
+    Folds are independent once the splits are fixed, so ``n_jobs`` spreads
+    them across processes via :func:`filt.parallel.map_solves`. The default
+    stays serial: for cheap models the pool costs more than it saves, and the
+    gain only appears when fitting dominates.
+    """
+    from copy import deepcopy
+
+    from filt.parallel import map_solves
+
     y = np.asarray(y, dtype=float)
-    crps, p10, p90 = [], [], []
-    for fold in splitter.split(len(y)):
-        model.fit(y[fold.train])
-        fc = model.predict(splitter.horizon, index[fold.test], **kw)
-        truth = y[fold.test]
-        crps.append(crps_ensemble(truth, fc.values))
-        p10.append(pinball_loss(truth, fc.quantile(0.1), 0.1))
-        p90.append(pinball_loss(truth, fc.quantile(0.9), 0.9))
+    jobs = [
+        (y, index, fold, deepcopy(model), splitter.horizon, kw) for fold in splitter.split(len(y))
+    ]
+    scored = map_solves(_score_fold, jobs, n_jobs=n_jobs)
+    crps = [s[0] for s in scored]
+    p10 = [s[1] for s in scored]
+    p90 = [s[2] for s in scored]
     if not crps:
         raise ValueError("no folds produced - check initial/horizon against series length")
     return {
