@@ -35,7 +35,7 @@ scores = evaluate(
     n_scenarios=200,
 )
 print(scores)
-# {'n_folds': 76, 'crps': 6.73, 'pinball_10': 1.84, 'pinball_90': 2.41}
+# {'n_folds': 76, 'crps': 10.09, 'pinball_10': 4.3, 'pinball_90': 4.45}
 ```
 
 **Read CRPS first.** It is in USD/MWh, proper, and rewards a sharp
@@ -44,7 +44,10 @@ the tails, which is where dispatch and bidding decisions actually live.
 
 > The default source is synthetic but realistic — diurnal shape, weekly
 > seasonality, mean reversion and a thin tail of scarcity spikes — so the
-> quickstart runs without network access. Live ISO adapters land in v0.2.
+> quickstart runs without network access. It is **seeded per source, not per
+> ISO**, so every ISO currently returns the same series; the ISO argument is
+> validated and carried through, and becomes meaningful when the live
+> `gridstatus` adapters land in v0.2.
 
 ## The three things the harness guarantees
 
