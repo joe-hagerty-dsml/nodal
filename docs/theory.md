@@ -75,6 +75,15 @@ For origins $T_0 < T_1 < \cdots$, train on $[1, T_i]$ and score on
 $(T_i, T_i + h]$. Expanding windows use all history; sliding windows fix the
 training length when the process is non-stationary.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/rolling-origin-dark.svg">
+  <img alt="Eight folds drawn as horizontal bars: an expanding blue training window, a gray embargo gap, then an orange test window of fixed length, stepping forward each fold." src="figures/rolling-origin-light.svg">
+</picture>
+
+Eight folds of an expanding-window split with a twelve-period embargo. Every
+training window ends before its test window begins, and the gap between them
+is explicit rather than assumed.
+
 ### 3.2 Leakage
 
 Any path by which information from $(T_i, T_i+h]$ reaches the model before it
@@ -105,6 +114,15 @@ $$
 Useful when features include rolling statistics whose windows would otherwise
 straddle the split.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/value-concentration-dark.svg">
+  <img alt="Cumulative share of total price value against hours ranked by price. The curve rises far above the diagonal: the top 1 percent of hours carry a large share of total value." src="figures/value-concentration-light.svg">
+</picture>
+
+Why the tails matter more than the average. Price value is concentrated in a
+small number of hours, so a metric that averages uniformly across hours is
+reporting mostly on the hours nobody is positioning for.
+
 ---
 
 ## 4. Scoring
@@ -122,6 +140,15 @@ for definitions and proofs. What matters here is the ranking policy:
 Why not rank on MAE: it is minimized by the conditional median and is
 indifferent to the spread. Two forecasts with identical MAE can differ
 enormously in value to a storage operator, and CRPS separates them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/scores-by-horizon-dark.svg">
+  <img alt="CRPS and pinball loss at the tenth and ninetieth percentiles, plotted against forecast horizons from 6 to 72 hours. All three rise with horizon." src="figures/scores-by-horizon-light.svg">
+</picture>
+
+Seasonal-naive skill degrading with horizon. The two pinball curves diverging
+from each other is the useful detail: the upper-tail score grows faster, which
+is where a storage or bidding decision is most exposed.
 
 ### 4.1 Skill scores
 
