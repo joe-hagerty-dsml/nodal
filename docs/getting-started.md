@@ -39,7 +39,7 @@ print(scores)
 ```
 
 **Read CRPS first.** It is in USD/MWh, proper, and rewards a sharp
-distribution rather than just an accurate centre. Pinball at 10/90 exposes
+distribution rather than just an accurate center. Pinball at 10/90 exposes
 the tails, which is where dispatch and bidding decisions actually live.
 
 > The default source is synthetic but realistic — diurnal shape, weekly
@@ -105,4 +105,4 @@ fitting dominates.
 | Use the full API | [User guide](user-guide.md) |
 | Check the models and evaluation design | [Mathematical reference](theory.md) |
 | Understand the structure | [Architecture](ARCHITECTURE.md) |
-| Verify behaviour yourself | [User acceptance tests](uat.md) |
+| Verify behavior yourself | [User acceptance tests](uat.md) |

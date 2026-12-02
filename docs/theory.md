@@ -116,10 +116,10 @@ for definitions and proofs. What matters here is the ranking policy:
 | Metric | Role |
 |---|---|
 | **CRPS** | the ranking metric — proper, in USD/MWh, rewards sharpness |
-| **Pinball at 10/90** | tail behaviour, which is where dispatch and bidding live |
+| **Pinball at 10/90** | tail behavior, which is where dispatch and bidding live |
 | Point error (MAE/RMSE) | reported for familiarity, never ranked on |
 
-Why not rank on MAE: it is minimised by the conditional median and is
+Why not rank on MAE: it is minimized by the conditional median and is
 indifferent to the spread. Two forecasts with identical MAE can differ
 enormously in value to a storage operator, and CRPS separates them.
 

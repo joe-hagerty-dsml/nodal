@@ -130,5 +130,5 @@ than the pairwise double sum, and verified against it.
 |---|---|---|
 | Implausibly good scores | Leakage | Let `RollingOrigin` own the splits; check feature lags ≥ horizon |
 | `ValueError: no folds produced` | `initial + horizon` exceeds the series | Shorten `initial` or lengthen the series |
-| Model beats the baseline on MAE but not CRPS | Sharpness is wrong, centre is fine | Calibrate the spread, not the mean |
+| Model beats the baseline on MAE but not CRPS | Sharpness is wrong, center is fine | Calibrate the spread, not the mean |
 | Parallel evaluation no faster | Cheap model; pool overhead dominates | Keep `n_jobs=1` until fitting dominates |

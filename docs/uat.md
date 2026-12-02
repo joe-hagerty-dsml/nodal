@@ -23,7 +23,7 @@ Scenario coverage is traced to tests in the table's final column.
 | UAT-03 | Evaluate without leakage | `RollingOrigin.split` | No fold's training window reaches past its test window | `tests/test_backtest.py` |
 | UAT-04 | Apply an embargo | `RollingOrigin(embargo=k)` | Exactly k periods separate train and test in every fold | `tests/test_backtest.py` |
 | UAT-05 | Score a model end to end | `evaluate(...)` | Returns CRPS and pinball at 10/90 over all folds | `tests/test_models.py` |
-| UAT-06 | Parallelise evaluation | `evaluate(..., n_jobs=4)` | Scores identical to serial execution | `tests/test_models.py` |
+| UAT-06 | Parallelize evaluation | `evaluate(..., n_jobs=4)` | Scores identical to serial execution | `tests/test_models.py` |
 
 ## Exit criteria for a release
 
