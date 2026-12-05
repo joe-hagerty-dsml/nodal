@@ -59,6 +59,61 @@ residuals are bootstrapped to form an ensemble. Any object implementing
 `fit(y)` and `predict(horizon, index, **kw) -> ScenarioSet` is a model as far
 as the harness is concerned.
 
+### 3.1 Mean-reverting jump diffusion
+
+```python
+from nodal.models.jump_diffusion import MeanRevertingJumpDiffusion
+
+model = MeanRevertingJumpDiffusion(jump_threshold=3.0, seasonal=True).fit(prices, index)
+model.summary()
+```
+
+```
+alpha 0.181   half_life_hours 3.82   sigma 3.09
+lambda_hourly 0.0065   jumps_per_day 0.156   jump_scale 328.3   upward_share 0.71
+```
+
+Report `half_life_hours` rather than `alpha`: it is the number to sanity check
+against the market, and single-digit hours is what a spiky nodal market should
+give.
+
+| Parameter | What it controls |
+|---|---|
+| `jump_threshold` | robust standard deviations a one-step change must exceed to count as a jump. Three is conventional; lower values absorb ordinary volatility into the jump component and leave the diffusion implausibly calm |
+| `reversion_window` | periods after a jump during which a second large move is treated as reversion, not as a new jump |
+| `seasonal` | remove an hour-of-week profile before fitting. **Leave this on** |
+
+Two details that are easy to get wrong and that this implementation handles:
+
+- **Fitting on raw prices measures the diurnal cycle as if it were mean
+  reversion**, and reports a half-life of a few hours for every market on
+  earth. `seasonal=True` removes an hour-of-week profile first, using medians
+  so the profile is not itself dragged by spikes.
+- **A spike produces two large differences**, the jump and the reversion one
+  step later. Counting both doubles the estimated intensity and cancels the
+  sign, so a market whose spikes are overwhelmingly upward is reported as
+  symmetric — and the simulated paths then put mass on negative spikes that
+  do not occur. The refractory window is what prevents it; `upward_share` is
+  the diagnostic to check (0.71 above, not 0.5).
+
+### 3.2 Regime switching
+
+```python
+from nodal.models.regime import RegimeSwitchingAR
+
+model = RegimeSwitchingAR().fit(prices, index)
+p_stressed = model.regime_probability(prices, index)     # filtered, not smoothed
+```
+
+A two-state Markov switching model over `filt.markov`, with a
+probability-weighted AR(1) inside each regime and forward-sampled regime paths
+at prediction time.
+
+`regime_probability` is **filtered**: it conditions only on the past, so it
+can be produced in real time and used inside a backtest without leaking. The
+smoothed version would look better on a chart and would be unusable for either
+purpose.
+
 ---
 
 ## 4. Splitting
@@ -124,6 +179,41 @@ than the pairwise double sum, and verified against it.
 
 ---
 
+## 7. The leaderboard
+
+```python
+from nodal import run_leaderboard
+
+board = run_leaderboard(
+    prices, index,
+    {"naive": SeasonalNaive(season=168), "jd": MeanRevertingJumpDiffusion()},
+    RollingOrigin(horizon=24, initial=336),
+    reference="naive",
+    n_jobs=1,
+)
+print(board.table())
+board.ranked()[0].name      # the winner
+board.skill(board.ranked()[0])
+```
+
+Two design choices are load-bearing:
+
+- **Every model is scored on identical folds from one splitter instance.** The
+  most common reason two published results disagree is that they were not
+  computed on the same splits.
+- **Ranking is by CRPS**, because it is proper and because point error is
+  indifferent to the spread a dispatch decision consumes.
+
+A model that raises is recorded as a failed `Entry` and sorted to the end
+rather than stopping the board — one broken candidate should not cost you the
+other nine.
+
+Read `coverage_80` beside the CRPS column, always. A model can rank well on
+CRPS while being badly overconfident, and the coverage column is what makes
+that visible.
+
+---
+
 ## Common pitfalls
 
 | Symptom | Cause | Fix |
@@ -132,3 +222,7 @@ than the pairwise double sum, and verified against it.
 | `ValueError: no folds produced` | `initial + horizon` exceeds the series | Shorten `initial` or lengthen the series |
 | Model beats the baseline on MAE but not CRPS | Sharpness is wrong, center is fine | Calibrate the spread, not the mean |
 | Parallel evaluation no faster | Cheap model; pool overhead dominates | Keep `n_jobs=1` until fitting dominates |
+| Jump diffusion reports a symmetric `jump_sign` | A spike's reversion counted as a second, opposite jump | Raise `reversion_window`; check `upward_share` |
+| Half-life of a few hours in every market | Fitted on raw prices, so the diurnal cycle reads as mean reversion | Keep `seasonal=True` and pass `index` |
+| Regime probability looks implausibly clean | Smoothed rather than filtered | `regime_probability` is filtered by design; do not substitute the smoothed series into a backtest |
+| A model missing from the leaderboard table | It raised, and was recorded as a failure | Check `Entry.failed` on the unranked entries |

@@ -5,7 +5,7 @@
 | Document | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | Install, first backtest, reading the scores |
-| [User guide](user-guide.md) | Adapters, models, splits and scoring |
+| [User guide](user-guide.md) | Adapters, models, splits, scoring, the leaderboard |
 | [Mathematical reference](theory.md) | Price processes, scoring rules, backtest design |
 | [User acceptance tests](uat.md) | Scenarios, criteria and traceability |
 | [Development lifecycle](sdlc.md) | Branching, verification, release policy |
@@ -19,4 +19,8 @@
 - **Mathematics is given in full** where a result is not obvious, with a
   citation to the source rather than a hand wave.
 - **Every number in the documentation is reproducible** by a script in the
-  repository; none are quoted from memory.
+  repository - `docs/figures/make_figures.py` or the test suite. None are
+  quoted from memory, and the figures regenerate byte-for-byte.
+- **Coverage is reported beside every skill score.** A model can rank well on
+  CRPS while being badly overconfident, and only the coverage column makes
+  that visible.

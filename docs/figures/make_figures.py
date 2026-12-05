@@ -217,10 +217,175 @@ def fig_horizon(mode):
     save(fig, "scores-by-horizon", mode)
 
 
+# ---------------------------------------------------------------------------
+# 4. The leaderboard: every model, identical folds
+# ---------------------------------------------------------------------------
+def _board():
+    from nodal.backtest import RollingOrigin
+    from nodal.iso import load_prices
+    from nodal.leaderboard import run_leaderboard
+    from nodal.models.baselines import SeasonalNaive
+    from nodal.models.jump_diffusion import MeanRevertingJumpDiffusion
+    from nodal.models.regime import RegimeSwitchingAR
+
+    index, prices = load_prices("ERCOT", "HB_HOUSTON", "2026-01-01", "2026-04-01")
+    board = run_leaderboard(
+        prices,
+        index,
+        {
+            "seasonal naive": SeasonalNaive(season=168),
+            "jump diffusion": MeanRevertingJumpDiffusion(),
+            "regime switching": RegimeSwitchingAR(),
+        },
+        RollingOrigin(horizon=24, initial=336),
+        reference="seasonal naive",
+    )
+    return index, prices, board
+
+
+def fig_leaderboard(mode):
+    """Skill and calibration together, because one without the other misleads.
+
+    CRPS rewards sharpness and accuracy at once, so a model can rank well on it
+    while being badly overconfident. The coverage panel is what stops that
+    passing unnoticed.
+    """
+    _, _, board = _board()
+    rows = board.ranked()
+    names = [e.name for e in rows]
+    y = np.arange(len(rows))
+
+    fig, axes, t = styled(mode, figsize=(7.6, 4.0), ncols=2, sharey=True)
+    left, right = axes
+
+    shades = [t["s1"] if e.name != board.reference else t["ink2"] for e in rows]
+    left.barh(y, [e.crps for e in rows], color=shades, linewidth=0)
+    for i, e in enumerate(rows):
+        skill = board.skill(e)
+        label = "reference" if e.name == board.reference else f"{skill:+.1%}"
+        left.annotate(
+            f"{e.crps:.2f}   {label}",
+            xy=(e.crps, i),
+            xytext=(6, 0),
+            textcoords="offset points",
+            va="center",
+            color=t["ink2"],
+            fontsize=9,
+        )
+    left.set_yticks(y)
+    left.set_yticklabels(names, fontsize=9)
+    left.set_xlim(0, max(e.crps for e in rows) * 1.55)
+    left.set_xlabel("CRPS (USD/MWh, lower is better)")
+    left.grid(False, axis="y")
+    # ranked() is best-first, and barh puts index zero at the bottom, so
+    # invert to put the winner on top where a reader looks for it.
+    left.invert_yaxis()
+    title(left, "Skill against seasonal naive", t)
+
+    cover = [100 * e.coverage_80 for e in rows]
+    right.barh(y, cover, color=[t["s3"] if c >= 75 else t["s2"] for c in cover], linewidth=0)
+    right.axvline(80.0, color=t["ink"], linewidth=1.4, linestyle="--")
+    for i, c in enumerate(cover):
+        # Right-aligned at a fixed position rather than trailing each bar:
+        # a bar ending near the nominal line would otherwise print its label
+        # straight through the line.
+        right.annotate(
+            f"{c:.1f}%",
+            xy=(118, i),
+            xytext=(0, 0),
+            textcoords="offset points",
+            va="center",
+            ha="right",
+            color=t["ink2"],
+            fontsize=9,
+        )
+    right.set_xlim(0, 120)
+    right.set_xlabel("coverage of the nominal 80% interval (%)")
+    right.grid(False, axis="y")
+    naive = next(e for e in rows if e.name == board.reference)
+    title(right, f"Calibration - the baseline covers {100 * naive.coverage_80:.0f}%", t)
+    save(fig, "leaderboard", mode)
+
+
+# ---------------------------------------------------------------------------
+# 5. What the structural models see that a baseline does not
+# ---------------------------------------------------------------------------
+def fig_price_structure(mode):
+    """Two facts about a power price that a seasonal baseline cannot represent.
+
+    It jumps, and the jumps revert. A model with heavy-tailed i.i.d.
+    innovations matches the marginal distribution exactly and still produces a
+    $3,000/MWh hour followed by another with the same probability as any
+    other - which is not what a dispatch decision consumes.
+    """
+    from nodal.models.jump_diffusion import MeanRevertingJumpDiffusion
+    from nodal.models.regime import RegimeSwitchingAR
+
+    index, prices, _ = _board()
+    jd = MeanRevertingJumpDiffusion().fit(prices, index)
+    summary = jd.summary()
+
+    regime = RegimeSwitchingAR().fit(prices, index)
+    prob = regime.regime_probability(prices, index)
+
+    fig, axes, t = styled(mode, figsize=(7.6, 5.2), nrows=2, height_ratios=[1.3, 1])
+    ax, ax2 = axes
+    hours = np.arange(len(prices))
+    ax.plot(hours, prices, color=t["ink2"], linewidth=0.7)
+    ax.set_yscale("symlog", linthresh=100)
+    ax.set_xlabel("hour of the sample")
+    ax.set_ylabel("USD/MWh")
+    title(
+        ax,
+        f"Half-life {summary['half_life_hours']:.1f} h, "
+        f"{summary['jumps_per_day']:.2f} jumps/day, "
+        f"{100 * summary['upward_share']:.0f}% of them upward",
+        t,
+    )
+
+    # The stressed regime fires in well under one percent of hours, so plotting
+    # it over three months produces a few hairlines and communicates nothing.
+    # Zoom on the largest spike instead: the question is whether the filter
+    # switches *at* the event and decays afterwards, and that is only visible
+    # at this scale.
+    peak = int(np.argmax(prices))
+    half = 120
+    lo, hi = max(0, peak - half), min(len(prices), peak + half)
+    window = slice(lo, hi)
+    local = np.arange(lo, hi)
+
+    ax2.plot(local, prices[window], color=t["ink2"], linewidth=1.1, label="price")
+    ax2.set_yscale("symlog", linthresh=100)
+    ax2.set_ylabel("USD/MWh")
+    ax2.set_xlabel("hour of the sample")
+
+    twin = ax2.twinx()
+    twin.fill_between(
+        local, 0.0, prob[window], color=t["s2"], alpha=0.35, linewidth=0, label="P(stressed)"
+    )
+    twin.set_ylim(0, 1)
+    twin.set_ylabel("P(stressed)", color=t["s2"])
+    twin.tick_params(colors=t["s2"], labelsize=9, length=3)
+    twin.grid(False)
+    for side in twin.spines.values():
+        side.set_visible(False)
+
+    share = float((prob > 0.5).mean())
+    title(
+        ax2,
+        f"Filtered regime probability around the largest spike - "
+        f"stressed in {share:.1%} of all hours",
+        t,
+    )
+    save(fig, "price-structure", mode)
+
+
 FIGURES = {
     "rolling-origin": fig_folds,
     "value-concentration": fig_concentration,
     "scores-by-horizon": fig_horizon,
+    "leaderboard": fig_leaderboard,
+    "price-structure": fig_price_structure,
 }
 
 
