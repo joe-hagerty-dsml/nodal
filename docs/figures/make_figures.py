@@ -196,7 +196,7 @@ def fig_horizon(mode):
     ax.plot(horizons, crps, color=t["s1"], linewidth=2.0, marker="o", markersize=5)
     ax.plot(horizons, p10, color=t["s2"], linewidth=2.0, marker="o", markersize=5)
     ax.plot(horizons, p90, color=t["s3"], linewidth=2.0, marker="o", markersize=5)
-    for series, colour, label in (
+    for series, color, label in (
         (crps, t["s1"], "CRPS"),
         (p10, t["s2"], "pinball q=0.10"),
         (p90, t["s3"], "pinball q=0.90"),
@@ -207,7 +207,7 @@ def fig_horizon(mode):
             xytext=(-6, 8),
             textcoords="offset points",
             ha="right",
-            color=colour,
+            color=color,
             fontsize=10,
             fontweight="bold",
         )

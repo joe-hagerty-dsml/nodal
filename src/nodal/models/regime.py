@@ -8,7 +8,7 @@ Why that matters: scarcity is not merely "higher prices". It is higher prices
 with different dynamics - volatility several times larger and reversion much
 faster, because the condition causing it (a unit trip, a demand peak) resolves.
 A model that only shifts the mean between regimes reproduces the level and
-misses the behaviour.
+misses the behavior.
 
 The regime path is sampled forward from the transition matrix rather than
 fixed, so the ensemble spreads for the right reason: some paths enter scarcity
