@@ -9,6 +9,7 @@ itself is ``mkt``'s to test and already is.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -230,3 +231,27 @@ def test_a_real_caiso_week_arrives_complete():
     assert np.isfinite(prices).all(), "on_gap='raise' should have caught any gap"
     assert index[0] == np.datetime64("2025-07-01T00", "h")
     assert datetime(2025, 7, 1, tzinfo=UTC)  # the span is interpreted as UTC
+
+
+# ======================================================================
+# packaging
+# ======================================================================
+def test_the_two_declared_versions_agree():
+    """``nodal.__version__`` and ``pyproject.toml`` are one number.
+
+    They drifted in three packages here: a version bumped in one file and not
+    the other, so ``pip show`` and ``__version__`` reported different numbers
+    for every install in between, and a consumer pinning one was pinning the
+    other. Nothing in the suite was checking.
+
+    Compared against the source rather than the installed metadata, because a
+    stale editable install is an environment fault and this should fail only
+    when the tree is wrong.
+    """
+    import tomllib
+
+    import nodal
+
+    root = Path(__file__).resolve().parent.parent
+    declared = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    assert declared == nodal.__version__
