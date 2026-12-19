@@ -42,6 +42,34 @@
 - [ ] Write-up: where each method wins, by ISO and by hour class
 - [ ] Scenario export consumed directly by `arb`
 
+## v0.4 - what the two years said to do next
+
+Both of these came out of scoring v0.3 on real prices, and both matter more
+than anything the jump classifier could be made to do better. The leaderboard
+puts deseasonalizing at 36-80% of total skill, against 2-6% for the best model
+choice on the board.
+
+- [ ] **A seasonal profile that removes the whole cycle.** The current one is
+      additive and estimated once, so it takes out the average daily shape and
+      leaves day-to-day variation in that shape's amplitude - which in
+      California is mostly how much solar is on the system. The residual
+      autocorrelation has a sharp peak at exactly lag 24, 1.33 to 1.54 times
+      its neighbours at lags 20 and 28, in a series that has supposedly been
+      deseasonalized. Candidates: a multiplicative profile, a rolling
+      re-estimate, or a profile conditioned on net load.
+- [ ] **Two reversion timescales.** The half-life implied by the residual
+      autocorrelation rises from about 6 hours at lag 1 to about 350 at a
+      month, so no single AR(1) coefficient is the reversion rate - scarcity
+      resolving over hours and fuel and hydro conditions over weeks are
+      superposed, and one coefficient picks a compromise between them. Which
+      compromise is what `drop_reversions` was really choosing. A sum of two
+      OU components, or an ARFIMA-style long-memory term, replaces that flag
+      with a model.
+- [ ] **Score the hour classes, not only the mean.** `run_leaderboard` ranks
+      on mean CRPS, and on two years of CAISO the ranking reverses between the
+      calm 90% of hours and the worst 1%. Both numbers are correct and the
+      board prints one of them.
+
 ## Deliberately not planned
 
 - **Ranking on MAE or RMSE.** A point error is indifferent to the spread a
