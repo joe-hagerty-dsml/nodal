@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nodal"
-version = "0.2.0"
+version = "0.3.0"
 description = "Multi-ISO electricity price forecasting and benchmark harness"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,7 +12,8 @@ license = { text = "MIT" }
 authors = [{ name = "Joseph Hagerty", email = "joe.hagerty.dsml@gmail.com" }]
 dependencies = [
     "numpy>=1.26",
-    "filt @ git+https://github.com/joe-hagerty-dsml/filt.git"
+    "filt @ git+https://github.com/joe-hagerty-dsml/filt.git",
+    "mkt @ git+https://github.com/joe-hagerty-dsml/mkt.git"
 ]
 
 [project.optional-dependencies]
@@ -37,3 +38,4 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["live: hits a real ISO endpoint through mkt; deselect with -m 'not live'"]

@@ -4,11 +4,30 @@ Built on :mod:`filt.markov`. The model is a two-state Gaussian hidden Markov
 model on the deseasonalized residual, with an AR(1) within each state, so the
 two regimes differ in level, volatility *and* persistence.
 
-Why that matters: scarcity is not merely "higher prices". It is higher prices
-with different dynamics - volatility several times larger and reversion much
-faster, because the condition causing it (a unit trip, a demand peak) resolves.
-A model that only shifts the mean between regimes reproduces the level and
-misses the behavior.
+Why that matters: a regime is not merely "higher prices". It is a different
+level *with* different dynamics - volatility several times larger and reversion
+much faster, because the condition causing it resolves. A model that only
+shifts the mean between regimes reproduces the level and misses the behavior.
+
+**The volatile regime is not reliably the expensive one, so do not index it by
+position.** :mod:`filt.markov` resolves label switching by ordering states by
+mean, which is deterministic and is the right convention for that job; it is
+not a statement about which state is volatile. Measured over two settled years
+of CAISO day-ahead, the two orderings disagree at two of three nodes:
+
+===========  ==========  ==========  =====================
+node         sigma[0]    sigma[1]    volatile state
+===========  ==========  ==========  =====================
+NP15         41.8        8.2         0, the *cheaper* one
+SP15         39.7        8.2         0, the *cheaper* one
+PGEB         8.2         45.8        1
+===========  ==========  ==========  =====================
+
+The reason is physical rather than numerical. In a solar-heavy day-ahead
+market the volatile regime is the midday collapse - prices falling toward and
+through zero - not a scarcity event. The high-mean state is the calm evening
+peak. Code that reads state 1 as "the scarce regime" is wrong at NP15 and
+SP15, which is why :meth:`summary` reports ``volatile_state`` outright.
 
 The regime path is sampled forward from the transition matrix rather than
 fixed, so the ensemble spreads for the right reason: some paths enter scarcity
@@ -162,11 +181,22 @@ class RegimeSwitchingAR:
             x = y
         return np.asarray(self.model.filter(x)["filtered"])[:, -1]
 
+    @property
+    def volatile_state(self) -> int:
+        """Index of the higher-volatility state.
+
+        Not a constant. States arrive ordered by mean, and at CAISO's northern
+        nodes the volatile state is the cheaper one - see the module docstring.
+        """
+        self._check_fitted()
+        return int(np.argmax(self.model.sigma))
+
     def summary(self) -> dict[str, object]:
         self._check_fitted()
         return {
             "mu": self.model.mu.tolist(),
             "sigma": self.model.sigma.tolist(),
+            "volatile_state": self.volatile_state,
             "ar": self.ar.tolist(),
             "resid_sd": self.resid_sd.tolist(),
             "expected_duration_h": self.model.expected_duration().tolist(),

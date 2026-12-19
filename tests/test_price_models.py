@@ -23,12 +23,22 @@ class TestSeasonalProfile:
         np.testing.assert_allclose(back, PRICES, atol=1e-10)
 
     def test_profile_explains_variance_in_ordinary_hours(self):
-        """Spikes carry most of the total variance, so judge the shape without them."""
+        """Spikes carry most of the total variance, so judge the shape without them.
+
+        The bound is two-sided and calibrated, because the upper half of it is
+        the one that caught something. This asserted ``> 0.5`` while the
+        fixture's spikes were one-period outliers, and no real CAISO node
+        reaches 0.5: measured over two settled years, the calm-hour figure is
+        0.286 at NP15, 0.476 at SP15 and 0.262 at PGEB. A fixture more
+        seasonal than any real market makes the hour-of-week profile look like
+        a better forecaster than it is, which is exactly the error a benchmark
+        suite exists to prevent.
+        """
         p = HourOfWeekProfile().fit(PRICES, INDEX)
         resid = p.transform(PRICES, INDEX)
         calm = PRICES < np.quantile(PRICES, 0.99)
         explained = 1 - resid[calm].var() / PRICES[calm].var()
-        assert explained > 0.5
+        assert 0.20 < explained < 0.60, "outside the range real nodes show"
 
     def test_median_resists_a_single_injected_spike(self):
         """A mean profile would bake one storm into every future occurrence."""
@@ -51,13 +61,33 @@ class TestSeasonalProfile:
 
 
 class TestJumpDiffusion:
-    def test_recovers_the_realized_jump_process(self):
-        """At a 4-sigma threshold the generator's nine spikes are recovered exactly."""
-        fit = MeanRevertingJumpDiffusion(jump_threshold=4.0).fit(PRICES, INDEX)
-        s = fit.summary()
-        assert abs(s["jumps_per_day"] - 0.100) < 0.02
+    def test_recovers_the_jump_process_that_is_recoverable(self):
+        """Every spike larger than the noise is recovered; the rest cannot be.
+
+        The generator draws spike sizes from an exponential, so a good number
+        of them land below the diffusion's own scale and are not detectable by
+        any threshold rule - at seed 0, three of the nine are under $10 against
+        a robust one-step scale of $3.24. Asserting recovery of all nine would
+        be asserting that a classifier can separate a $5 jump from $5 of noise.
+
+        So the target is the detectable subset: at 3.5 sigma, six of the nine
+        exceed the threshold and exactly six are found; at 4 sigma, four and
+        four. The old form of this test asserted recovery of all nine, which
+        passed only because the fixture's spikes were $900 one-period outliers
+        that nothing could miss.
+        """
+        for threshold, expected in ((3.5, 6), (4.0, 4)):
+            fit = MeanRevertingJumpDiffusion(jump_threshold=threshold).fit(PRICES, INDEX)
+            found = fit.lam * (PRICES.size - 1)
+            assert round(found) == expected, f"{threshold} sigma found {found:.1f}"
+
+    def test_the_recovered_jumps_are_the_upward_ones(self):
+        """Above 4 sigma every move the classifier keeps is a spike, not noise."""
+        s = MeanRevertingJumpDiffusion(jump_threshold=4.0).fit(PRICES, INDEX).summary()
         assert s["upward_share"] > 0.95, "these spikes are all upward"
-        assert 400 < s["jump_scale"] < 650
+        # The generator's exponential has mean 30 and the detected ones are its
+        # upper tail, so the recovered scale sits well above the mean.
+        assert 40 < s["jump_scale"] < 80
 
     def test_threshold_too_low_admits_diffusion_noise_as_jumps(self):
         """The classic bias-variance dial: too low and the tail of the diffusion
@@ -106,18 +136,45 @@ class TestJumpDiffusion:
 
 
 class TestRegimeSwitching:
-    def test_finds_a_calm_and_a_scarce_regime(self):
+    def test_finds_two_regimes_ordered_by_mean(self):
         fit = RegimeSwitchingAR().fit(PRICES, INDEX)
         s = fit.summary()
         assert s["converged"]
         assert s["mu"][1] > s["mu"][0], "states are ordered by mean"
-        assert s["sigma"][1] > s["sigma"][0], "the scarce regime is the volatile one"
 
-    def test_scarce_regime_is_rare_and_short(self):
+    def test_the_volatile_state_is_reported_rather_than_assumed(self):
+        """Position does not identify it, so the model has to say which it is.
+
+        States arrive ordered by mean, which resolves label switching and says
+        nothing about volatility. Over two settled years of CAISO the two
+        orderings disagree at two of three nodes - the volatile regime at NP15
+        and SP15 is the *cheaper* state, because in a solar-heavy day-ahead
+        market the volatile regime is the midday collapse rather than a
+        scarcity event. This test fixes the contract; the module docstring
+        carries the measurement.
+        """
         fit = RegimeSwitchingAR().fit(PRICES, INDEX)
         s = fit.summary()
-        assert s["stationary"][1] < 0.1, "scarcity should be the rare state"
-        assert s["expected_duration_h"][1] < s["expected_duration_h"][0]
+        v = s["volatile_state"]
+        assert v in (0, 1)
+        assert s["sigma"][v] == max(s["sigma"])
+        assert s["sigma"][v] > s["sigma"][1 - v], "the two states must differ in volatility"
+
+    def test_the_volatile_regime_is_the_minority_state(self):
+        """Calibrated to what real markets show, not to a round number.
+
+        This asserted the volatile state holds under 10% of hours. Measured
+        over two settled years it holds 22.8% at NP15, 28.2% at SP15 and 19.4%
+        at PGEB, so the old bound was one no real node meets - it passed only
+        because the fixture's spikes lasted a single hour each.
+        """
+        fit = RegimeSwitchingAR().fit(PRICES, INDEX)
+        s = fit.summary()
+        v = s["volatile_state"]
+        assert 0.05 < s["stationary"][v] < 0.40, "outside the range real nodes show"
+        assert s["expected_duration_h"][v] < s["expected_duration_h"][1 - v], (
+            "the volatile regime should be the shorter-lived one"
+        )
 
     def test_regime_probability_is_filtered_not_smoothed(self):
         """Filtered probabilities condition only on the past, so a backtest

@@ -13,7 +13,7 @@ def calendar_features(index: np.ndarray) -> dict[str, np.ndarray]:
 
     >>> idx = np.array(["2024-01-01T00", "2024-01-06T00", "2024-01-07T00"], dtype="datetime64[h]")
     >>> f = calendar_features(idx)          # Monday, Saturday, Sunday
-    >>> list(f["dow"]), list(f["is_weekend"])
+    >>> f["dow"].tolist(), f["is_weekend"].tolist()
     ([0, 5, 6], [0.0, 1.0, 1.0])
     """
     idx = np.asarray(index)

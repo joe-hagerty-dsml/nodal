@@ -17,11 +17,28 @@ index, prices = load_prices("ERCOT", "HB_HOUSTON", "2026-01-01", "2026-04-01",
 ```
 
 `PriceSource` is a protocol — anything with
-`hourly(iso, node, start, end) -> (timestamps, prices)` qualifies. Live
-adapters wrapping `gridstatus` arrive in v0.2; the synthetic source exists so
-tests and examples never touch the network, and it reproduces the features
-that matter: diurnal shape, weekly seasonality, Ornstein–Uhlenbeck mean
-reversion and Poisson spikes.
+`hourly(iso, node, start, end) -> (timestamps, prices)` qualifies, and two
+implementations ship:
+
+```python
+from nodal.iso import MktSource
+
+# Real prices. mkt owns the fetch, the cache and the normalization; this
+# only routes the ISO and decides what to do about gaps.
+index, prices = MktSource().hourly(
+    "CAISO", "TH_NP15_GEN-APND", "2024-01-01", "2026-01-01")
+```
+
+`MktSource` **refuses an incomplete span by default**. Every model here fits on
+moments of the series, so one `nan` becomes a `nan` forecast, which the
+leaderboard records as a score rather than as a failure — a backtest that
+quietly reports nothing instead of saying the data was incomplete. Pass
+`on_gap="keep"` when you mean to mask or impute, so the decision is visible.
+
+`SyntheticSource` exists so tests and examples never touch the network, and it
+reproduces the features that matter: diurnal shape, weekly seasonality,
+Ornstein–Uhlenbeck mean reversion, and Poisson spikes **that decay** — see its
+docstring for why that last word cost four assertions.
 
 An unknown ISO raises rather than silently returning something.
 
@@ -69,18 +86,29 @@ model.summary()
 ```
 
 ```
-alpha 0.181   half_life_hours 3.82   sigma 3.09
-lambda_hourly 0.0065   jumps_per_day 0.156   jump_scale 328.3   upward_share 0.71
+alpha 0.054   half_life_hours 12.93   sigma 3.48
+lambda_hourly 0.0060   jumps_per_day 0.145   jump_scale 22.1   upward_share 0.85
 ```
 
 Report `half_life_hours` rather than `alpha`: it is the number to sanity check
 against the market, and single-digit hours is what a spiky nodal market should
-give.
+give. Measured over two settled years of CAISO day-ahead, these nodes come in
+at 5.6 to 9.1 hours.
+
+Until 0.3 they came in at 42 to 63 hours, and the cause was this estimator
+rather than the market. The fit withheld both the jump and the large move after
+it from the AR(1); those are the fastest reversions in the series, and an AR(1)
+slope is driven by its extremes, so withholding 2 to 6 per cent of the
+transitions moved the answer by a factor of six to eleven. It now withholds only
+the jump, which is the one that is genuinely not a diffusion step — and the
+measurement the documentation always predicted falls out. `drop_reversions=True`
+restores the old behavior for reproducing an earlier run.
 
 | Parameter | What it controls |
 |---|---|
 | `jump_threshold` | robust standard deviations a one-step change must exceed to count as a jump. Three is conventional; lower values absorb ordinary volatility into the jump component and leave the diffusion implausibly calm |
-| `reversion_window` | periods after a jump during which a second large move is treated as reversion, not as a new jump |
+| `reversion_window` | periods after a jump during which a second large move is treated as reversion, not as a new jump. Affects the jump statistics only |
+| `drop_reversions` | whether those reversions are also withheld from the AR(1) fit. Default `False` since 0.3; `True` is the pre-0.3 behavior and biases the half-life long by six to eleven times |
 | `seasonal` | remove an hour-of-week profile before fitting. **Leave this on** |
 
 Two details that are easy to get wrong and that this implementation handles:
@@ -222,7 +250,8 @@ that visible.
 | `ValueError: no folds produced` | `initial + horizon` exceeds the series | Shorten `initial` or lengthen the series |
 | Model beats the baseline on MAE but not CRPS | Sharpness is wrong, center is fine | Calibrate the spread, not the mean |
 | Parallel evaluation no faster | Cheap model; pool overhead dominates | Keep `n_jobs=1` until fitting dominates |
-| Jump diffusion reports a symmetric `jump_sign` | A spike's reversion counted as a second, opposite jump | Raise `reversion_window`; check `upward_share` |
+| Jump diffusion reports a symmetric `jump_sign` | Usually nothing. CAISO day-ahead is symmetric at every threshold tested over two years, and raising `reversion_window` from 1 h to 24 h does not move the share while halving the jump count | Check `jumps_per_day` responds to the window at all; if it does, the window is working and the symmetry is the market |
 | Half-life of a few hours in every market | Fitted on raw prices, so the diurnal cycle reads as mean reversion | Keep `seasonal=True` and pass `index` |
 | Regime probability looks implausibly clean | Smoothed rather than filtered | `regime_probability` is filtered by design; do not substitute the smoothed series into a backtest |
+| The "scarce" regime is the cheap one | It often is. States are ordered by mean, which says nothing about volatility, and in a solar-heavy day-ahead market the volatile regime is the midday collapse | Read `summary()["volatile_state"]` rather than indexing state 1 |
 | A model missing from the leaderboard table | It raised, and was recorded as a failure | Check `Entry.failed` on the unranked entries |

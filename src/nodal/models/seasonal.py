@@ -30,7 +30,7 @@ def hour_of_week(index: np.ndarray) -> np.ndarray:
 
     >>> idx = np.array(["2024-01-01T00", "2024-01-01T13", "2024-01-07T23"],
     ...                dtype="datetime64[h]")
-    >>> list(hour_of_week(idx))             # Monday 00:00, Monday 13:00, Sunday 23:00
+    >>> hour_of_week(idx).tolist()          # Monday 00:00, Monday 13:00, Sunday 23:00
     [0, 13, 167]
     """
     idx = np.asarray(index)

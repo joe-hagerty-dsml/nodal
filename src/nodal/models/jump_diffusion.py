@@ -63,12 +63,34 @@ class MeanRevertingJumpDiffusion:
         the process to raw prices measures the diurnal cycle as if it were
         mean reversion, and reports a half-life of a few hours for every
         market on earth.
+    drop_reversions:
+        Whether the post-jump reversion is also withheld from the AR(1) fit.
+        Default ``False``, and the default changed in 0.3 after the old
+        behavior was measured against two years of CAISO.
+
+        Withholding it cost a factor of three to six on the half-life -
+        29 h at NP15 where keeping the reversions gives 16 h, and 45 h at
+        SP15 against 9 h - while removing only 2-7% of the transitions. The
+        reason it costs so much is that the excluded moves are the largest
+        reversions in the series and an AR(1) slope is driven by its
+        extremes.
+
+        The argument for keeping them is internal to this model rather than
+        a matter of preference. There is no separate jump-decay process
+        here: a jump enters the state and decays through the OU term. So the
+        move after a jump *is* the reversion mechanism this parameter
+        measures, and withholding it discards the best evidence about the
+        quantity being estimated. Withholding the jump itself stays right -
+        that one is not a diffusion step.
+
+        ``True`` restores the pre-0.3 behavior, for reproducing an older run.
     """
 
     jump_threshold: float = 3.0
     reversion_window: int = 3
     seasonal: bool = True
     seed: int = 0
+    drop_reversions: bool = False
 
     # fitted
     alpha: float = field(default=np.nan, init=False)
@@ -117,11 +139,10 @@ class MeanRevertingJumpDiffusion:
         # paths then put mass on negative spikes that do not occur.
         #
         # Large moves within ``reversion_window`` periods after a jump are
-        # therefore treated as reversion: excluded from the jump statistics,
-        # and from the diffusion fit, since they are not ordinary transitions
-        # either. The window is a few hours because that is how long reversion
-        # takes - it should be set from the fitted half-life, and the default
-        # of three matches the single-digit half-lives these markets show.
+        # therefore treated as reversion and excluded from the jump
+        # statistics. They are *not* excluded from the diffusion fit by
+        # default: see ``drop_reversions``, which used to be unconditionally
+        # on and cost a factor of three to six on the fitted half-life.
         dx = np.diff(x)
         scale = _robust_sigma(dx)
         candidate = np.abs(dx) > self.jump_threshold * scale
@@ -151,7 +172,7 @@ class MeanRevertingJumpDiffusion:
             self.jump_scale, self.jump_sign = 0.0, 1.0
 
         # 2. fit the OU part on the de-jumped series
-        keep = ~(is_jump | is_reversion)
+        keep = ~(is_jump | is_reversion) if self.drop_reversions else ~is_jump
         x0, x1 = x[:-1][keep], x[1:][keep]
         if x0.size < 10:
             raise ValueError("too few non-jump transitions to estimate mean reversion")

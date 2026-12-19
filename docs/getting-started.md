@@ -43,11 +43,20 @@ distribution rather than just an accurate center. Pinball at 10/90 exposes
 the tails, which is where dispatch and bidding decisions actually live.
 
 > The default source is synthetic but realistic — diurnal shape, weekly
-> seasonality, mean reversion and a thin tail of scarcity spikes — so the
-> quickstart runs without network access. It is **seeded per source, not per
-> ISO**, so every ISO currently returns the same series; the ISO argument is
-> validated and carried through, and becomes meaningful when the live
-> `gridstatus` adapters land in v0.2.
+> seasonality, mean reversion and a thin tail of scarcity spikes that decay
+> rather than vanish — so the quickstart runs without network access. It is
+> **seeded per source, not per ISO**, so every ISO returns the same series
+> here; the ISO argument is validated and carried through, and becomes
+> meaningful under `MktSource`, which fetches real prices through `mkt`:
+>
+> ```python
+> from nodal.iso import MktSource
+> index, prices = MktSource().hourly(
+>     "CAISO", "TH_NP15_GEN-APND", "2024-01-01", "2026-01-01")
+> ```
+>
+> CAISO and ERCOT go to `mkt`'s hand-rolled loaders; MISO, PJM and SPP go
+> through its `gridstatus` wrapper, which needs `pip install 'mkt[grid]'`.
 
 ## The three things the harness guarantees
 
