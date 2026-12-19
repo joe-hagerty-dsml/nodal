@@ -332,7 +332,11 @@ def fig_price_structure(mode):
     ax, ax2 = axes
     hours = np.arange(len(prices))
     ax.plot(hours, prices, color=t["ink2"], linewidth=0.7)
-    ax.set_yscale("symlog", linthresh=100)
+    # Linear, because the series no longer needs a log axis. It did when the
+    # synthetic source added $900 one-period outliers to the price; now that
+    # spikes are shocks to the mean-reverting state the range is about four
+    # times the median, and a symlog axis with a $100 threshold put almost
+    # the whole series in its linear region while implying otherwise.
     ax.set_xlabel("hour of the sample")
     ax.set_ylabel("USD/MWh")
     title(
@@ -348,14 +352,17 @@ def fig_price_structure(mode):
     # Zoom on the largest spike instead: the question is whether the filter
     # switches *at* the event and decays afterwards, and that is only visible
     # at this scale.
-    peak = int(np.argmax(prices))
+    # The largest spike with room on both sides. Taking the global maximum
+    # put the window at hour 11 of 2,160 and drew half a panel against a
+    # caption promising a spike in the middle of one.
     half = 120
-    lo, hi = max(0, peak - half), min(len(prices), peak + half)
+    interior = slice(half, len(prices) - half)
+    peak = half + int(np.argmax(prices[interior]))
+    lo, hi = peak - half, peak + half
     window = slice(lo, hi)
     local = np.arange(lo, hi)
 
     ax2.plot(local, prices[window], color=t["ink2"], linewidth=1.1, label="price")
-    ax2.set_yscale("symlog", linthresh=100)
     ax2.set_ylabel("USD/MWh")
     ax2.set_xlabel("hour of the sample")
 

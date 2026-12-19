@@ -67,28 +67,34 @@ print(board.table())
 ```
 model                  CRPS   skill     p10     p90      MAE   cov80
 --------------------------------------------------------------------
-regime switching      6.073  +39.8%   1.431   3.339    9.305  70.4%
-jump diffusion        6.869  +31.9%   2.113   3.444    8.986  79.8%
-seasonal naive       10.088     ref   4.298   4.446   12.943  43.2%
+jump diffusion        5.514  +49.3%   1.799   1.837    7.568  77.4%
+regime switching      5.780  +46.9%   1.840   2.014    7.838  73.1%
+seasonal naive       10.881     ref   4.765   4.737  12.613  26.2%
 ```
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/leaderboard-dark.svg">
-  <img alt="Two panels. Left: CRPS by model, with regime switching lowest and seasonal naive the reference. Right: empirical coverage of the nominal eighty percent interval, with a dashed line at eighty; the baseline reaches only forty-three percent." src="docs/figures/leaderboard-light.svg">
+  <img alt="Two panels. Left: CRPS by model, with jump diffusion lowest and seasonal naive the reference at roughly twice its score. Right: empirical coverage of the nominal eighty percent interval, with a dashed line at eighty; both structural models land in the seventies and the baseline reaches only twenty-six percent." src="docs/figures/leaderboard-light.svg">
 </picture>
 
 **Read the right-hand panel first.** The baseline's nominal 80% interval
-covers 43.2% of outcomes. It is not merely less accurate than the structural
-models — it is wrong about its own uncertainty, because a bootstrap around a
-seasonal mean has no representation of scarcity at all. Jump diffusion lands
-at 79.8%, close to nominal. Regime switching wins on CRPS and gives some of
-that back, at 70.4%: sharper, and mildly overconfident.
+covers 26.2% of outcomes. It is not merely less accurate than the structural
+models — it is wrong about its own uncertainty by a factor of three, because a
+bootstrap around a seasonal mean has no representation of scarcity at all.
+Jump diffusion lands at 77.4% and regime switching at 73.1%: both mildly
+overconfident, and in a different class from the baseline.
+
+These are the synthetic source, which exists so this example runs without a
+network. On two settled years of real CAISO day-ahead the ordering is less
+comfortable — a seasonal-naive baseline wins the headline CRPS at all three
+nodes and loses the worst 1% of hours at all three, by about a third. A single
+mean cannot carry that, which is what `docs/nodal-findings.md` is about.
 
 ## Why a structural model, and not a heavier one
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/price-structure-dark.svg">
-  <img alt="Upper panel: three months of hourly prices on a symmetric-log axis, with a dozen spikes rising two orders of magnitude above the diurnal band. Lower panel: a ten-day zoom around the largest spike, with the filtered probability of the stressed regime shaded behind it, rising only at the two spikes." src="docs/figures/price-structure-light.svg">
+  <img alt="Upper panel: three months of hourly prices on a linear axis, a diurnal band around $38 with roughly thirty hours rising above twice that and a peak near four times it. Lower panel: a ten-day window centered on a $95 spike, with the filtered probability of the stressed regime shaded behind it, rising at the spike and decaying over the hours after it." src="docs/figures/price-structure-light.svg">
 </picture>
 
 A power price reverts to a level, it jumps, and **the jumps revert too**. That
@@ -96,11 +102,19 @@ last property is what rules out the obvious alternative: a model with
 heavy-tailed i.i.d. innovations can match the marginal distribution exactly
 and still be useless, because it produces a $3,000/MWh hour followed by
 another with the same probability as any other. Real scarcity decays within
-hours — on this sample, a 3.8-hour half-life — and the dynamics, not the
-marginals, are what a dispatch or bidding decision consumes.
+hours — on this sample a 12.4-hour half-life, and 5.8 to 9.1 hours at three
+real CAISO nodes — and the dynamics, not the marginals, are what a dispatch or
+bidding decision consumes.
 
 The lower panel is the regime filter earning its place: it switches at the
-spikes and nowhere else, having seen only the past at each point.
+spike and decays over the hours after it, having seen only the past at each
+point.
+
+The spikes in that panel decay rather than vanish, which they did not until
+0.3. They used to be added to the price after the mean-reverting state was
+built, making them one-period outliers — the exact heavy-tailed alternative
+this section opens by rejecting, serving as the test data for the argument.
+Real jumps keep 1.14 to 1.25 of themselves an hour later.
 
 ## What the harness guarantees
 
