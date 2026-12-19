@@ -126,13 +126,19 @@ class RegimeSwitchingAR:
         paths, states = self.simulate(horizon, n_scenarios)
         if self._profile is not None:
             paths = np.vstack([self._profile.inverse(p, index) for p in paths])
+        # The scarce regime is the highest-mean state, which fit_two_state
+        # orders last. Keying off ``states.max()`` instead looks equivalent
+        # and inverts exactly when it matters: if no path ever leaves the
+        # calm regime the max is 0, and a forecast with no scarcity at all
+        # reports a scarce share of 100%.
+        scarce = self.model.n_states - 1
         return ScenarioSet(
             paths,
             index,
             "USD/MWh",
             {
                 "model": "regime_switching_ar",
-                "scarce_share": float((states == states.max()).mean()),
+                "scarce_share": float((states == scarce).mean()),
                 "converged": self.converged,
             },
         )
@@ -145,7 +151,15 @@ class RegimeSwitchingAR:
         """
         self._check_fitted()
         y = np.asarray(y, dtype=float).ravel()
-        x = self._profile.transform(y, index) if self._profile is not None else y
+        if self._profile is not None:
+            if index is None:
+                raise ValueError(
+                    "this model was fitted with a seasonal profile, so scoring new data "
+                    "needs its timestamp index"
+                )
+            x = self._profile.transform(y, index)
+        else:
+            x = y
         return np.asarray(self.model.filter(x)["filtered"])[:, -1]
 
     def summary(self) -> dict[str, object]:

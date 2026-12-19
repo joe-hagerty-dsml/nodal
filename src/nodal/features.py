@@ -6,10 +6,23 @@ import numpy as np
 
 
 def calendar_features(index: np.ndarray) -> dict[str, np.ndarray]:
-    """Hour-of-day, day-of-week, and their cyclical encodings."""
+    """Hour-of-day, day-of-week, and their cyclical encodings.
+
+    ``dow`` is **Monday = 0 ... Sunday = 6**, matching
+    :meth:`datetime.date.weekday`, so ``is_weekend`` is Saturday and Sunday.
+
+    >>> idx = np.array(["2024-01-01T00", "2024-01-06T00", "2024-01-07T00"], dtype="datetime64[h]")
+    >>> f = calendar_features(idx)          # Monday, Saturday, Sunday
+    >>> list(f["dow"]), list(f["is_weekend"])
+    ([0, 5, 6], [0.0, 1.0, 1.0])
+    """
     idx = np.asarray(index)
     hours = idx.astype("datetime64[h]").astype(int) % 24
-    days = (idx.astype("datetime64[D]").astype(int) + 4) % 7  # 1970-01-01 was a Thursday
+    # 1970-01-01 was a Thursday, which is weekday 3 under Monday = 0, so the
+    # epoch day has to be shifted by 3 and not by 4. The off-by-one is easy to
+    # carry because it still produces a clean 0..6 cycle - it just starts it on
+    # Sunday, which silently makes `is_weekend` mean Friday and Saturday.
+    days = (idx.astype("datetime64[D]").astype(int) + 3) % 7
     return {
         "hour": hours,
         "dow": days,

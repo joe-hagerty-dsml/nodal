@@ -33,10 +33,20 @@ class SyntheticSource:
     spike_size: float = 900.0
 
     def hourly(self, iso: str, node: str, start: str, end: str) -> tuple[np.ndarray, np.ndarray]:
+        """Hourly prices spanning ``[start, end)``.
+
+        >>> idx, p = SyntheticSource().hourly("ERCOT", "HB_WEST", "2024-01-01", "2024-01-08")
+        >>> p.size, str(idx[-1])
+        (168, '2024-01-07T23')
+        """
         if iso.upper() not in ISOS:
             raise ValueError(f"unknown ISO {iso!r}; expected one of {ISOS}")
         rng = np.random.default_rng(self.seed)
-        n = int(np.datetime64(end) - np.datetime64(start)) // 3600 if False else 24 * 90
+        begin = np.datetime64(start, "h")
+        finish = np.datetime64(end, "h")
+        n = int((finish - begin) / np.timedelta64(1, "h"))
+        if n < 1:
+            raise ValueError(f"end {end!r} is not after start {start!r}")
         t = np.arange(n)
         daily = 12.0 * np.sin(2 * np.pi * (t % 24) / 24 - 1.2)
         weekly = 4.0 * np.sin(2 * np.pi * (t % 168) / 168)
@@ -46,7 +56,7 @@ class SyntheticSource:
             noise[i] = 0.85 * noise[i - 1] + rng.normal(0, 3.0)
         spikes = (rng.random(n) < self.spike_rate) * rng.exponential(self.spike_size, n)
         prices = level + daily + weekly + noise + spikes
-        index = np.datetime64(start) + np.arange(n) * np.timedelta64(1, "h")
+        index = begin + t * np.timedelta64(1, "h")
         return index, prices
 
 

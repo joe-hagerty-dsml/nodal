@@ -6,10 +6,29 @@ the model see the future. This module exists so that cannot happen quietly.
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
+
+
+def fit_model(model: Any, y: np.ndarray, index: np.ndarray) -> Any:
+    """Fit a model, passing the index only to models that accept one.
+
+    Decided by inspecting the signature rather than by calling
+    ``fit(y, index)`` and retrying on ``TypeError``. The retry looks harmless
+    and is not: a ``TypeError`` raised *inside* a two-argument ``fit`` - a
+    ``None`` where an array was expected, say - is indistinguishable from a
+    signature mismatch, so the model is silently refitted without its index
+    and the harness reports a score for a model nobody asked for.
+    """
+    try:
+        takes_index = len(inspect.signature(model.fit).parameters) >= 2
+    except (TypeError, ValueError):  # pragma: no cover - C-implemented fit
+        takes_index = False
+    return model.fit(y, index) if takes_index else model.fit(y)
 
 
 @dataclass(frozen=True)
@@ -59,7 +78,10 @@ def _score_fold(job) -> tuple[float, float, float]:
     from filt.scoring import crps_ensemble, pinball_loss
 
     y, index, fold, model, horizon, kw = job
-    model.fit(y[fold.train])
+    # Index-aware models (anything deseasonalizing on hour-of-week) cannot be
+    # fitted without it, so route through the same resolver the leaderboard
+    # uses rather than assuming a one-argument fit.
+    fit_model(model, y[fold.train], index[fold.train])
     fc = model.predict(horizon, index[fold.test], **kw)
     truth = y[fold.test]
     return (

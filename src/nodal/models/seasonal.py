@@ -26,11 +26,21 @@ HOURS_PER_WEEK = 168
 
 
 def hour_of_week(index: np.ndarray) -> np.ndarray:
-    """Hour-of-week index in ``[0, 168)`` from datetime64 timestamps."""
+    """Hour-of-week index in ``[0, 168)``, Monday 00:00 UTC being zero.
+
+    >>> idx = np.array(["2024-01-01T00", "2024-01-01T13", "2024-01-07T23"],
+    ...                dtype="datetime64[h]")
+    >>> list(hour_of_week(idx))             # Monday 00:00, Monday 13:00, Sunday 23:00
+    [0, 13, 167]
+    """
     idx = np.asarray(index)
     hours = idx.astype("datetime64[h]").astype(np.int64)
-    # 1970-01-01 was a Thursday, so shift by 4 days to make Monday 00:00 zero.
-    return ((hours + 96) % HOURS_PER_WEEK).astype(int)
+    # 1970-01-01 was a Thursday - weekday 3 under Monday = 0 - so the epoch
+    # hour sits 72 hours into its week and that is the shift that puts Monday
+    # 00:00 at zero. Shifting by 96 also yields a clean 0..167 cycle, which is
+    # why it survives a round trip through transform/inverse untouched; it just
+    # labels every bucket a day late, so the profile plots as Sunday-first.
+    return ((hours + 72) % HOURS_PER_WEEK).astype(int)
 
 
 @dataclass

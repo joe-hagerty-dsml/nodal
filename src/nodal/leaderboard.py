@@ -23,7 +23,7 @@ import numpy as np
 from filt.parallel import map_solves
 from filt.scoring import crps_ensemble, pinball_loss
 
-from nodal.backtest import RollingOrigin
+from nodal.backtest import RollingOrigin, fit_model
 
 __all__ = ["Leaderboard", "Entry", "run_leaderboard"]
 
@@ -99,10 +99,7 @@ def _score_model(job: tuple) -> Entry:
     try:
         for fold in splitter.split(len(y)):
             fitted = deepcopy(model)
-            try:
-                fitted.fit(y[fold.train], index[fold.train])
-            except TypeError:
-                fitted.fit(y[fold.train])
+            fit_model(fitted, y[fold.train], index[fold.train])
             fc = fitted.predict(splitter.horizon, index[fold.test], n_scenarios=n_scenarios)
             truth = y[fold.test]
             crps.append(crps_ensemble(truth, fc.values))
