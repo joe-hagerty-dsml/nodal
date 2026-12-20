@@ -94,7 +94,7 @@ mean cannot carry that, which is what `docs/nodal-findings.md` is about.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/price-structure-dark.svg">
-  <img alt="Upper panel: three months of hourly prices on a linear axis, a diurnal band around $38 with roughly thirty hours rising above twice that and a peak near four times it. Lower panel: a ten-day window centered on a $95 spike, with the filtered probability of the stressed regime shaded behind it, rising at the spike and decaying over the hours after it." src="docs/figures/price-structure-light.svg">
+  <img alt="Upper panel: a settled year of CAISO NP15 day-ahead prices on a linear axis, a band around $40 with twenty-six hours above twice that and a peak at $106. Lower panel: a ten-day window centered on that peak, with the filtered probability of the stressed regime shaded behind it, rising at the spike and decaying over the hours after it." src="docs/figures/price-structure-light.svg">
 </picture>
 
 A power price reverts to a level, it jumps, and **the jumps revert too**. That

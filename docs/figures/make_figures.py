@@ -310,6 +310,30 @@ def fig_leaderboard(mode):
 # ---------------------------------------------------------------------------
 # 5. What the structural models see that a baseline does not
 # ---------------------------------------------------------------------------
+def _caiso(node: str = "TH_NP15_GEN-APND", year: int = 2025):
+    """A settled year of real CAISO day-ahead prices, through mkt.
+
+    The figures that make a claim about how power prices behave are drawn from
+    the market rather than from SyntheticSource. The synthetic one stays where
+    it belongs - the quickstart, and the leaderboard example in the README,
+    both of which exist to run without a network - but a figure captioned
+    "two facts about a power price" has to be about prices somebody paid.
+
+    mkt caches by request, so this is slow once and free afterwards.
+    """
+    from datetime import UTC, datetime
+
+    from mkt import caiso
+
+    series = caiso.load_lmp(
+        node, datetime(year, 1, 1, tzinfo=UTC), datetime(year + 1, 1, 1, tzinfo=UTC)
+    )
+    values = np.asarray(series.values, dtype=float)
+    index = series.timestamps.astype("datetime64[h]")
+    keep = np.isfinite(values)
+    return index[keep], values[keep]
+
+
 def fig_price_structure(mode):
     """Two facts about a power price that a seasonal baseline cannot represent.
 
@@ -321,7 +345,7 @@ def fig_price_structure(mode):
     from nodal.models.jump_diffusion import MeanRevertingJumpDiffusion
     from nodal.models.regime import RegimeSwitchingAR
 
-    index, prices, _ = _board()
+    index, prices = _caiso()
     jd = MeanRevertingJumpDiffusion().fit(prices, index)
     summary = jd.summary()
 
@@ -337,7 +361,7 @@ def fig_price_structure(mode):
     # spikes are shocks to the mean-reverting state the range is about four
     # times the median, and a symlog axis with a $100 threshold put almost
     # the whole series in its linear region while implying otherwise.
-    ax.set_xlabel("hour of the sample")
+    ax.set_xlabel("hour of 2025, CAISO NP15 day-ahead")
     ax.set_ylabel("USD/MWh")
     title(
         ax,
